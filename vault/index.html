@@ -438,7 +438,14 @@
         const name = document.createElement('span');
         name.className = 'sheet-name';
         name.textContent = f.nome;
-        name.onclick = function(){ activeTab = idx; closeAllDropdowns(); renderTabs(); renderTable(); updateUndoRedoButtons(); };
+        name.onclick = function(){
+          closeAllDropdowns();
+          if (idx === activeTab) return;
+          activeTab = idx;
+          renderTabs();
+          renderTable();
+          updateUndoRedoButtons();
+        };
         item.appendChild(name);
 
         const renameBtn = document.createElement('span');
@@ -681,7 +688,12 @@
       host.innerHTML = html;
       const newScroll = host.querySelector('.table-scroll');
       if (newScroll) { newScroll.scrollTop = savedScrollTop; newScroll.scrollLeft = savedScrollLeft; }
-      host.querySelectorAll('table.grid textarea').forEach(autoGrow);
+      // Le celle sono appena create: misura tutte le altezze prima di scriverle.
+      const fields = Array.from(host.querySelectorAll('table.grid textarea'));
+      const heights = fields.map(field => field.scrollHeight);
+      fields.forEach((field, index) => {
+        field.style.height = heights[index] + 'px';
+      });
       filterVaultRows();
     }
 
