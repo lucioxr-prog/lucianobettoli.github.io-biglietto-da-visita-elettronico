@@ -201,6 +201,13 @@
       #printArea th, #printArea td{border:1px solid #999 !important; padding:6px; font-size:12px; text-align:left; background:#fff !important;}
       #printArea th{background:#eee !important;}
     }
+    .vault-search{margin:12px 0;}
+    .vault-search label{display:block; margin-bottom:5px;}
+    .vault-search input{box-sizing:border-box; width:100%; min-height:44px;
+      padding:8px 12px; font-size:16px; border:1px solid var(--border);
+      border-radius:6px; background:var(--panel-2); color:inherit;}
+    #vaultSearchStatus{margin:5px 0; font-size:13px;}
+    .grid tr[hidden]{display:none;}
   </style>
 </head>
 <body>
@@ -243,6 +250,12 @@
     </div>
 
     <div class="panel">
+      <div class="vault-search">
+        <label for="vaultSearch">Cerca per parola chiave nel foglio</label>
+        <input id="vaultSearch" type="search" autocomplete="off" autocapitalize="off"
+               spellcheck="false" aria-describedby="vaultSearchStatus" oninput="filterVaultRows()">
+        <p id="vaultSearchStatus" role="status"></p>
+      </div>
       <div id="tableHost"></div>
       <div class="actions-row">
         <span id="saveMsg" class="saveMsg"></span>
@@ -669,6 +682,34 @@
       const newScroll = host.querySelector('.table-scroll');
       if (newScroll) { newScroll.scrollTop = savedScrollTop; newScroll.scrollLeft = savedScrollLeft; }
       host.querySelectorAll('table.grid textarea').forEach(autoGrow);
+      filterVaultRows();
+    }
+
+    function normalizeSearch(value) {
+      return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    function filterVaultRows() {
+      const field = document.getElementById('vaultSearch');
+      const status = document.getElementById('vaultSearchStatus');
+      const sheet = fogli[activeTab];
+      const terms = normalizeSearch(field.value).trim().split(/\s+/).filter(Boolean);
+      const searchableHeaders = /^(titolo|nome|nome servizio|servizio|sito|sito web|app|applicazione|piattaforma|etichetta|etichette|tag|categoria|descrizione)$/;
+      const columns = sheet.headers.flatMap((header, index) =>
+        searchableHeaders.test(normalizeSearch(header).trim()) ? [index] : []);
+      let matches = 0;
+      document.querySelectorAll('#tableHost tbody tr').forEach((row, index) => {
+        const cells = sheet.rows[index];
+        const values = columns.map(column => {
+          const cell = cells[column];
+          return normalizeSearch(cell && typeof cell === 'object' ? cell.v : cell);
+        });
+        row.hidden = !terms.every(term => values.some(value => value.includes(term)));
+        if (!row.hidden) matches++;
+      });
+      status.textContent = !terms.length ? '' : !columns.length
+        ? 'Per cercare, usa un’intestazione come Titolo, Servizio o Etichette.'
+        : matches === 1 ? '1 riga trovata' : matches + ' righe trovate';
     }
 
     function escapeAttr(s) {
@@ -713,11 +754,13 @@
       beginChange();
       fogli[activeTab].rows[r][c].v = val;
       markModificato(activeTab);
+      filterVaultRows();
     }
     function renameHeader(c, val) {
       beginChange();
       fogli[activeTab].headers[c] = val;
       markModificato(activeTab);
+      filterVaultRows();
     }
     function toggleBold(r, c) {
       beginChange();
@@ -1023,6 +1066,8 @@
       if (haModificheNonSalvate()) {
         if (!confirm('Hai modifiche non salvate che andranno perse. Richiudere comunque?')) return;
       }
+      document.getElementById('vaultSearch').value = '';
+      document.getElementById('vaultSearchStatus').textContent = '';
       sessionToken = null;
       fogli = [];
       foglioModificato = [];
