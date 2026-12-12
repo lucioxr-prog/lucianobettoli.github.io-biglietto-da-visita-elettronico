@@ -244,7 +244,18 @@
       #app table.grid td.vault-match{background:#253d2e;}
       #app table.grid td.vault-current{background:#33533e;outline-color:#a9dfbf;}
     }
-  </style>
+  @media screen and (max-width:600px){
+  #app:not(.mobile-edit){--panel:#19212c;--panel-2:#222e3c;--border:#364455;
+    --text:#f2f5fa;--text-dim:#aab8ca;--accent:#84bdf0;}
+  #app:not(.mobile-edit) .compactbar{background:transparent;border:0;padding:0;}
+  #app:not(.mobile-edit) .cb-left{flex:1;}
+  #app:not(.mobile-edit) .cb-sheet{width:100%;justify-content:space-between;}
+  #app:not(.mobile-edit) #moreBtn{display:none;}
+  #app:not(.mobile-edit) #mobileEdit{background:#65d5a5;color:#0d251c;font-weight:600;}
+  #app:not(.mobile-edit) table.grid td.vault-match{background:#463a21;}
+  #app:not(.mobile-edit) table.grid td.vault-current{outline-color:#ffd674;}
+}
+</style>
 </head>
 <body>
 
