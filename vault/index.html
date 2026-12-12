@@ -225,13 +225,18 @@
       #app .cb-sheet{max-width:100%;}
       #app #sheetBtnLabel{overflow:hidden;text-overflow:ellipsis;}
       #app #mobileEdit{display:inline-flex;align-items:center;}
+      #app.mobile-edit table.grid :is(.ins-btn,.row-del,.col-del,.bold-toggle){
+        min-width:30px;min-height:32px;font-size:15px;
+      }
       #app:not(.mobile-edit) .cb-save{display:none;}
       #app .vault-find{padding:2px 0;}
       #app #openVaultSearch{min-height:44px;width:100%;}
       #app .vault-find-controls{gap:3px;}
       #app:not(.mobile-edit) table.grid col:first-child{width:26px!important;}
       #app:not(.mobile-edit) table.grid :is(.ins-btn,.row-del,.col-del,.bold-toggle,.col-resizer){display:none;}
-      #app:not(.mobile-edit) table.grid tbody td:not(.row-num){border-width:0 0 1px;}
+      #app:not(.mobile-edit) table.grid tbody td:not(.row-num){border-width:0 1px 1px 0;}
+      #app:not(.mobile-edit) table.grid tbody td:last-child{border-right-width:0;}
+      #app .table-scroll{overflow-x:auto;}
       #app:not(.mobile-edit) table.grid tbody .row-num{padding-top:6px;}
       #app:not(.mobile-edit) table.grid textarea{height:28px!important;padding:5px 6px;
         white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -690,20 +695,23 @@
       const savedScrollTop = prevScroll ? prevScroll.scrollTop : 0;
       const savedScrollLeft = prevScroll ? prevScroll.scrollLeft : 0;
 
+      const compact = mobileLayout.matches && !document.getElementById('app').classList.contains('mobile-edit');
+      const widths = compact ? compactColumnWidths(host, f) : f.colWidths;
       let colHtml = '<colgroup><col style="width:70px">';
       headers.forEach(function(_, c){
-        const w = f.colWidths[c] || 160;
+        const w = widths[c] || 160;
         colHtml += '<col id="colW_' + c + '" style="width:' + w + 'px">';
       });
       colHtml += '</colgroup>';
 
-      let html = '<div class="table-scroll"><table class="grid">' + colHtml + '<thead><tr>' +
+      const tableWidth = compact ? ' style="width:' + (26 + widths.reduce((sum, width) => sum + width, 0)) + 'px"' : '';
+      let html = '<div class="table-scroll"><table class="grid"' + tableWidth + '>' + colHtml + '<thead><tr>' +
                  '<th class="row-num"><button class="ins-btn" title="Inserisci riga in cima" onclick="insertRowAt(0)">+</button></th>';
       headers.forEach(function(h, c){
         html += '<th oncontextmenu="colCtxMenu(event,' + c + ')">' +
                 '<input value="' + escapeAttr(h) + '" onchange="renameHeader(' + c + ',this.value)">' +
                 '<button class="ins-btn" title="Inserisci colonna a destra" onclick="insertColumnAt(' + (c+1) + ')">+</button>' +
-                '<button class="col-del" title="Elimina colonna" onclick="deleteColumn(' + c + ')">x</button>' +
+                '<button class="col-del" title="Elimina colonna" onclick="deleteColumn(' + c + ')">&times;</button>' +
                 '<div class="col-resizer" title="Trascina per ridimensionare" onmousedown="startColResize(event,' + c + ')"></div>' +
                 '</th>';
       });
@@ -711,7 +719,7 @@
       rows.forEach(function(row, r){
         html += '<tr><td class="row-num" oncontextmenu="rowCtxMenu(event,' + r + ')">' + (r+1) +
                 '<button class="ins-btn" title="Inserisci riga sotto" onclick="insertRowAt(' + (r+1) + ')">+</button>' +
-                '<button class="row-del" title="Elimina riga" onclick="deleteRow(' + r + ')">x</button></td>';
+                '<button class="row-del" title="Elimina riga" onclick="deleteRow(' + r + ')">&times;</button></td>';
         headers.forEach(function(_, c){
           const cell = row[c] || wrapCell('');
           const val = cell.v !== undefined ? cell.v : '';
@@ -742,10 +750,32 @@
 
     const mobileLayout = window.matchMedia('(max-width:600px)');
 
+    function compactColumnWidths(host, sheet) {
+      const meter = document.createElement('canvas').getContext('2d');
+      const font = getComputedStyle(host).fontFamily;
+      return sheet.headers.map((header, column) => {
+        meter.font = '700 13px ' + font;
+        let width = meter.measureText(String(header ?? '')).width;
+        sheet.rows.forEach(row => {
+          const cell = row[column];
+          if (!cell) return;
+          meter.font = (cell.b ? '700' : '400') + ' 13px ' + font;
+          String(cell.v ?? '').split(/\r?\n/).forEach(line => {
+            width = Math.max(width, meter.measureText(line).width);
+          });
+        });
+        return Math.max(100, Math.ceil(width) + 22);
+      });
+    }
+
     function applyMobileEditing() {
       const editing = document.getElementById('app').classList.contains('mobile-edit');
       document.querySelectorAll('#tableHost :is(input,textarea)').forEach(field => {
         field.readOnly = mobileLayout.matches && !editing;
+        if (field.tagName === 'TEXTAREA') {
+          if (field.readOnly) field.setAttribute('wrap', 'off');
+          else field.removeAttribute('wrap');
+        }
       });
     }
     mobileLayout.addEventListener('change', () => { if (fogli[activeTab]) renderTable(); });
