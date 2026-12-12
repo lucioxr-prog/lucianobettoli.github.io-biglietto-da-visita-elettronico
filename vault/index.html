@@ -201,13 +201,44 @@
       #printArea th, #printArea td{border:1px solid #999 !important; padding:6px; font-size:12px; text-align:left; background:#fff !important;}
       #printArea th{background:#eee !important;}
     }
-    .vault-search{margin:12px 0;}
-    .vault-search label{display:block; margin-bottom:5px;}
-    .vault-search input{box-sizing:border-box; width:100%; min-height:44px;
-      padding:8px 12px; font-size:16px; border:1px solid var(--border);
+    #app.find-open{height:var(--find-viewport, 100dvh);}
+    .vault-find{flex:none; padding:4px 0 6px;}
+    .vault-find[hidden], #openVaultSearch[hidden]{display:none;}
+    .vault-find-controls{display:flex; align-items:center; gap:4px;}
+    .vault-find input{box-sizing:border-box; flex:1; min-width:0; height:44px;
+      padding:6px 8px; font-size:16px; border:1px solid var(--border);
       border-radius:6px; background:var(--panel-2); color:inherit;}
-    #vaultSearchStatus{margin:5px 0; font-size:13px;}
-    .grid tr[hidden]{display:none;}
+    .vault-find button{min-width:44px; min-height:44px;}
+    #vaultSearchStatus{flex:none; font-size:12px; min-width:3ch; text-align:center;}
+    table.grid td.vault-match{background:rgba(244,197,66,.22);}
+    table.grid td.vault-current{outline:2px solid var(--accent); outline-offset:-2px;
+      background:rgba(244,197,66,.42);}
+    #mobileEdit{display:none;}
+    @media screen and (max-width:600px){
+      #app.wrap{--panel:#1b1f23;--panel-2:#24292e;--border:#414951;
+        --text:#edf1f4;--text-dim:#b6c0c8;--accent:#a9dfbf;}
+      #app .panel{padding:7px;}
+      #app .compactbar{padding:0 4px;gap:3px;margin-bottom:4px;}
+      #app .cb-right{gap:3px;}
+      #app .cb-mid{display:none;}
+      #app .cb-sheet,#app #mobileEdit,#app .cb-save,#app .cb-icon{min-height:44px;}
+      #app .cb-sheet{max-width:100%;}
+      #app #sheetBtnLabel{overflow:hidden;text-overflow:ellipsis;}
+      #app #mobileEdit{display:inline-flex;align-items:center;}
+      #app:not(.mobile-edit) .cb-save{display:none;}
+      #app .vault-find{padding:2px 0;}
+      #app #openVaultSearch{min-height:44px;width:100%;}
+      #app .vault-find-controls{gap:3px;}
+      #app:not(.mobile-edit) table.grid col:first-child{width:26px!important;}
+      #app:not(.mobile-edit) table.grid :is(.ins-btn,.row-del,.col-del,.bold-toggle,.col-resizer){display:none;}
+      #app:not(.mobile-edit) table.grid tbody td:not(.row-num){border-width:0 0 1px;}
+      #app:not(.mobile-edit) table.grid tbody .row-num{padding-top:6px;}
+      #app:not(.mobile-edit) table.grid textarea{height:28px!important;padding:5px 6px;
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      #app:not(.mobile-edit) table.grid thead input{padding:5px 6px;}
+      #app table.grid td.vault-match{background:#253d2e;}
+      #app table.grid td.vault-current{background:#33533e;outline-color:#a9dfbf;}
+    }
   </style>
 </head>
 <body>
@@ -238,6 +269,7 @@
       <div class="cb-right">
         <button class="cb-icon" id="moreBtn" onclick="toggleMoreMenu(event)" title="Altre azioni">&#8942;</button>
         <div id="moreMenu" class="more-menu" onclick="event.stopPropagation()"></div>
+        <button id="mobileEdit" class="btn secondary small" type="button" aria-pressed="false" onclick="toggleMobileEdit()">Modifica</button>
         <button class="cb-save" onclick="saveFoglio()" title="Salva modifiche">&#128190; Salva</button>
         <button class="cb-icon cb-danger" onclick="lockNow()" title="Chiudi la sessione e torna al login">&#9211;</button>
       </div>
@@ -250,15 +282,23 @@
     </div>
 
     <div class="panel">
-      <div class="vault-search">
-        <label for="vaultSearch">Cerca per parola chiave nel foglio</label>
-        <input id="vaultSearch" type="search" autocomplete="off" autocapitalize="off"
-               spellcheck="false" aria-describedby="vaultSearchStatus" oninput="filterVaultRows()">
-        <p id="vaultSearchStatus" role="status"></p>
-      </div>
       <div id="tableHost"></div>
       <div class="actions-row">
         <span id="saveMsg" class="saveMsg"></span>
+      </div>
+      <div class="vault-find">
+        <button id="openVaultSearch" class="btn secondary small" type="button" onclick="openFind()">Cerca</button>
+        <div id="vaultFindBar" class="vault-find" hidden>
+          <div class="vault-find-controls">
+            <input id="vaultSearch" type="search" aria-label="Cerca nel gruppo aperto" placeholder="Cerca"
+                   autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next"
+                   oninput="refreshFind(true)">
+            <span id="vaultSearchStatus" role="status"></span>
+            <button id="vaultFindPrev" class="btn secondary" type="button" aria-label="Risultato precedente" onclick="moveFind(-1)">↑</button>
+            <button id="vaultFindNext" class="btn secondary" type="button" aria-label="Risultato successivo" onclick="moveFind(1)">↓</button>
+            <button class="btn secondary" type="button" aria-label="Chiudi ricerca" onclick="closeFind(true)">×</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -690,39 +730,119 @@
       if (newScroll) { newScroll.scrollTop = savedScrollTop; newScroll.scrollLeft = savedScrollLeft; }
       // Le celle sono appena create: misura tutte le altezze prima di scriverle.
       const fields = Array.from(host.querySelectorAll('table.grid textarea'));
-      const heights = fields.map(field => field.scrollHeight);
-      fields.forEach((field, index) => {
-        field.style.height = heights[index] + 'px';
+      if (!mobileLayout.matches || document.getElementById('app').classList.contains('mobile-edit')) {
+        const heights = fields.map(field => field.scrollHeight);
+        fields.forEach((field, index) => {
+          field.style.height = heights[index] + 'px';
+        });
+      }
+      applyMobileEditing();
+      refreshFind(false);
+    }
+
+    const mobileLayout = window.matchMedia('(max-width:600px)');
+
+    function applyMobileEditing() {
+      const editing = document.getElementById('app').classList.contains('mobile-edit');
+      document.querySelectorAll('#tableHost :is(input,textarea)').forEach(field => {
+        field.readOnly = mobileLayout.matches && !editing;
       });
-      filterVaultRows();
+    }
+    mobileLayout.addEventListener('change', () => { if (fogli[activeTab]) renderTable(); });
+
+    function toggleMobileEdit() {
+      const editing = document.getElementById('app').classList.toggle('mobile-edit');
+      const button = document.getElementById('mobileEdit');
+      button.textContent = editing ? 'Fine' : 'Modifica';
+      button.setAttribute('aria-pressed', String(editing));
+      renderTable();
     }
 
     function normalizeSearch(value) {
       return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     }
 
-    function filterVaultRows() {
-      const field = document.getElementById('vaultSearch');
-      const status = document.getElementById('vaultSearchStatus');
-      const sheet = fogli[activeTab];
-      const terms = normalizeSearch(field.value).trim().split(/\s+/).filter(Boolean);
-      const searchableHeaders = /^(titolo|nome|nome servizio|servizio|sito|sito web|app|applicazione|piattaforma|etichetta|etichette|tag|categoria|descrizione)$/;
-      const columns = sheet.headers.flatMap((header, index) =>
-        searchableHeaders.test(normalizeSearch(header).trim()) ? [index] : []);
-      let matches = 0;
-      document.querySelectorAll('#tableHost tbody tr').forEach((row, index) => {
-        const cells = sheet.rows[index];
-        const values = columns.map(column => {
-          const cell = cells[column];
-          return normalizeSearch(cell && typeof cell === 'object' ? cell.v : cell);
-        });
-        row.hidden = !terms.every(term => values.some(value => value.includes(term)));
-        if (!row.hidden) matches++;
-      });
-      status.textContent = !terms.length ? '' : !columns.length
-        ? 'Per cercare, usa un’intestazione come Titolo, Servizio o Etichette.'
-        : matches === 1 ? '1 riga trovata' : matches + ' righe trovate';
+    let findMatches = [];
+    let findIndex = -1;
+
+    function updateFindViewport() {
+      if (window.visualViewport) {
+        document.getElementById('app').style.setProperty('--find-viewport', window.visualViewport.height + 'px');
+      }
     }
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', updateFindViewport);
+
+    function openFind() {
+      document.getElementById('vaultFindBar').hidden = false;
+      document.getElementById('openVaultSearch').hidden = true;
+      document.getElementById('app').classList.add('find-open');
+      updateFindViewport();
+      document.getElementById('vaultSearch').focus();
+      refreshFind(false);
+    }
+
+    function closeFind(restoreFocus) {
+      document.getElementById('vaultSearch').value = '';
+      refreshFind(false);
+      document.getElementById('vaultFindBar').hidden = true;
+      const button = document.getElementById('openVaultSearch');
+      button.hidden = false;
+      document.getElementById('app').classList.remove('find-open');
+      if (restoreFocus) button.focus();
+    }
+
+    function refreshFind(reveal) {
+      const current = findMatches[findIndex];
+      findMatches.forEach(cell => cell.classList.remove('vault-match', 'vault-current'));
+      const query = normalizeSearch(document.getElementById('vaultSearch').value).trim();
+      findMatches = query ? Array.from(document.querySelectorAll('#tableHost tbody textarea'))
+        .filter(field => normalizeSearch(field.value).includes(query))
+        .map(field => field.closest('td')) : [];
+      findMatches.forEach(cell => cell.classList.add('vault-match'));
+      findIndex = findMatches.indexOf(current);
+      if (findIndex < 0 && findMatches.length) findIndex = 0;
+      showFind(reveal);
+    }
+
+    function showFind(reveal) {
+      const count = findMatches.length;
+      const current = findMatches[findIndex];
+      const hasQuery = document.getElementById('vaultSearch').value.trim();
+      document.getElementById('vaultSearchStatus').textContent =
+        count ? (findIndex + 1) + '/' + count : hasQuery ? '0' : '';
+      document.getElementById('vaultFindPrev').disabled = count < 2;
+      document.getElementById('vaultFindNext').disabled = count < 2;
+      if (current) {
+        current.classList.add('vault-current');
+        if (reveal) {
+          const viewport = current.closest('.table-scroll');
+          const bounds = viewport.getBoundingClientRect();
+          const cell = current.getBoundingClientRect();
+          const heading = viewport.querySelector('thead').getBoundingClientRect().height;
+          const center = bounds.top + heading + (viewport.clientHeight - heading) / 2;
+          viewport.scrollTop += cell.top + cell.height / 2 - center;
+          const left = cell.left - bounds.left;
+          if (left < 0 || left + cell.width > viewport.clientWidth) {
+            viewport.scrollLeft += left < 0 ? left : left + cell.width - viewport.clientWidth;
+          }
+        }
+      }
+    }
+
+    function moveFind(step) {
+      if (!findMatches.length) return;
+      findMatches[findIndex].classList.remove('vault-current');
+      findIndex = (findIndex + step + findMatches.length) % findMatches.length;
+      showFind(true);
+    }
+
+    document.getElementById('vaultSearch').addEventListener('keydown', function(event) {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        moveFind(event.shiftKey ? -1 : 1);
+      }
+      if (event.key === 'Escape') closeFind(true);
+    });
 
     function escapeAttr(s) {
       return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
@@ -766,13 +886,13 @@
       beginChange();
       fogli[activeTab].rows[r][c].v = val;
       markModificato(activeTab);
-      filterVaultRows();
+      refreshFind(false);
     }
     function renameHeader(c, val) {
       beginChange();
       fogli[activeTab].headers[c] = val;
       markModificato(activeTab);
-      filterVaultRows();
+      refreshFind(false);
     }
     function toggleBold(r, c) {
       beginChange();
@@ -1078,8 +1198,11 @@
       if (haModificheNonSalvate()) {
         if (!confirm('Hai modifiche non salvate che andranno perse. Richiudere comunque?')) return;
       }
-      document.getElementById('vaultSearch').value = '';
-      document.getElementById('vaultSearchStatus').textContent = '';
+      closeFind(false);
+      document.getElementById('app').classList.remove('mobile-edit');
+      const editButton = document.getElementById('mobileEdit');
+      editButton.textContent = 'Modifica';
+      editButton.setAttribute('aria-pressed', 'false');
       sessionToken = null;
       fogli = [];
       foglioModificato = [];
